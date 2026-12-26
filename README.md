@@ -23,11 +23,13 @@ End-to-end UI test automation suite covering **all 30 sections** of the [Automat
   - **`smoke.yml`** — fast PR & push gate running `pytest -m smoke -n 2`
   - **`regression.yml`** — full 30-section suite running `pytest -m regression -n 4` on `main`, nightly (`03:00 UTC`), and manual dispatch
   - Uses native **Node.js 24** actions (`@v7`) and pinned `requirements.txt` versions for reproducibility.
-- **Clear Test Result Outputs:** Every run writes four consolidated artifacts under `reports/` (xdist-safe via controller hooks) and publishes the Markdown summary straight into GitHub Actions Step Summary:
+- **Clear Test Result Outputs & Visual Replay:** Every CI run records a `.webm` video and full Playwright trace for **every test** (plus failure screenshots), writes four consolidated artifacts under `reports/` (xdist-safe via controller hooks), and publishes the Markdown summary straight into GitHub Actions Step Summary:
   - `reports/test-results.md` — concise human-readable summary & per-test table
   - `reports/test-results.json` — machine-readable JSON results
   - `reports/junit.xml` — standard JUnit XML
-  - `reports/report.html` — self-contained HTML report (+ screenshots/traces on failure)
+  - `reports/report.html` — self-contained HTML report
+  - `reports/videos/` — `.webm` video recordings for every test
+  - `reports/traces/` — interactive Playwright `trace.zip` files (replay at https://trace.playwright.dev)
 
 ---
 
@@ -117,23 +119,32 @@ pytest -m smoke -n 2
 # Full regression suite across all 30 sections (bounded 4 workers)
 pytest -m regression -n 4
 
-# Run with Playwright traces enabled on failure
+# Record videos and full Playwright traces for every test (same as CI)
+PW_TRACE=always pytest -m smoke -n 2 --video=on --output=reports/videos
+
+# Save traces on failure only
 PW_TRACE=1 pytest -m regression -n 4
 
-# Run headed or on another browser
-pytest -m smoke --headed --browser firefox
+# Replay a trace locally (or drag the .zip onto https://trace.playwright.dev)
+playwright show-trace reports/traces/<test_name>_trace.zip
+
+# Watch live on your own computer in a visible browser window
+pytest -m smoke --headed --slowmo 300
 
 # Lint
 ruff check .
 ```
 
-### Clear Result Output Files
+### Clear Result Output Files & Visual Replay
 
-Every run generates consolidated outputs in `reports/`:
+Every CI run generates consolidated outputs in `reports/` (retained for 7 days in GitHub Actions artifacts):
 - `reports/test-results.md` — Markdown summary with pass rate, duration, and per-test table
 - `reports/test-results.json` — structured JSON summary
 - `reports/junit.xml` — JUnit XML report
 - `reports/report.html` — self-contained HTML report
+- `reports/videos/` — `.webm` video recordings for every test
+- `reports/traces/` — interactive Playwright `trace.zip` files for every test (open in [Trace Viewer](https://trace.playwright.dev))
+- `reports/screenshots/` — failure screenshots (created only when a test fails)
 
 ---
 

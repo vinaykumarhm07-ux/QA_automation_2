@@ -37,11 +37,11 @@ jobs:
       - name: Run Ruff lint checks
         run: ruff check .
 
-      - name: Run smoke suite (-n 2)
+      - name: Run smoke suite (-n 2) with videos & full traces
         env:
           SUITE_NAME: Smoke Suite
-          PW_TRACE: "1"
-        run: pytest -m smoke -n 2
+          PW_TRACE: always
+        run: pytest -m smoke -n 2 --video=on --output=reports/videos
 
       - name: Publish readable summary
         if: always()
@@ -50,10 +50,10 @@ jobs:
             cat reports/test-results.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Upload smoke results and failure traces
+      - name: Upload smoke results, videos, and traces
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: smoke-test-results
           path: reports/
-          retention-days: 14
+          retention-days: 7

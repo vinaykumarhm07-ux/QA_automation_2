@@ -37,11 +37,11 @@ jobs:
       - name: Run Ruff lint checks
         run: ruff check .
 
-      - name: Run full regression suite (-n 4)
+      - name: Run full regression suite (-n 4) with videos & full traces
         env:
           SUITE_NAME: Regression Suite (30 Sections)
-          PW_TRACE: "1"
-        run: pytest -m regression -n 4
+          PW_TRACE: always
+        run: pytest -m regression -n 4 --video=on --output=reports/videos
 
       - name: Publish readable summary
         if: always()
@@ -50,10 +50,10 @@ jobs:
             cat reports/test-results.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Upload regression results and failure traces
+      - name: Upload regression results, videos, and traces
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: regression-test-results
           path: reports/
-          retention-days: 14
+          retention-days: 7

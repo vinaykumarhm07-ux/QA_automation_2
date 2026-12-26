@@ -160,6 +160,20 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         lines.append(f"| {label} | `{row['test']}` | {row['duration_s']:.2f}s |")
     lines.append("")
 
+    if (REPORTS_DIR / "videos").exists() or (REPORTS_DIR / "traces").exists():
+        lines.extend(
+            [
+                "## Visual Replay",
+                "",
+                "- **Videos:** Download the workflow artifact and play `.webm` files under `videos/`.",
+                (
+                    "- **Traces:** Open any `.zip` under `traces/` at https://trace.playwright.dev "
+                    "or run `playwright show-trace reports/traces/<file>_trace.zip`."
+                ),
+                "",
+            ]
+        )
+
     md_path = REPORTS_DIR / "test-results.md"
     md_path.write_text("\n".join(lines), encoding="utf-8")
 
@@ -174,33 +188,60 @@ def browser_context_args(browser_context_args: dict) -> dict:
     }
 
 
+def _safe_artifact_name(nodeid: str) -> str:
+    """Convert a pytest nodeid into a cross-platform-safe filename stem."""
+    return (
+        nodeid.replace("/", "_")
+        .replace("::", "__")
+        .replace("[", "_")
+        .replace("]", "")
+        .replace(" ", "_")
+    )
+
+
 @pytest.fixture(autouse=True)
 def capture_trace_on_failure(
     request: pytest.FixtureRequest,
     context: BrowserContext,
     page: Page,
 ) -> Generator[None, None, None]:
-    """Record a Playwright trace and screenshot whenever a test fails."""
-    tracing_enabled = os.getenv("PW_TRACE", "0") == "1"
+    """Record Playwright traces and failure screenshots.
+
+    ``PW_TRACE`` modes:
+      - ``0`` / ``off`` (default): disabled
+      - ``1`` / ``on-failure`` / ``retain-on-failure``: save trace on failure only
+      - ``always`` / ``on``: save trace for every test (full visual replay)
+    """
+    trace_mode = os.getenv("PW_TRACE", "0").strip().lower()
+    save_always = trace_mode in {"always", "on"}
+    save_on_failure = save_always or trace_mode in {"1", "on-failure", "retain-on-failure"}
+    tracing_enabled = save_on_failure
+
     if tracing_enabled:
         context.tracing.start(screenshots=True, snapshots=True, sources=True)
 
     yield
 
+    rep_setup = getattr(request.node, "rep_setup", None)
     rep_call = getattr(request.node, "rep_call", None)
-    failed = bool(rep_call and rep_call.failed)
+    failed = bool((rep_setup and rep_setup.failed) or (rep_call and rep_call.failed))
+    safe_name = _safe_artifact_name(request.node.nodeid)
 
     if failed:
-        REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-        safe_name = request.node.nodeid.replace("/", "_").replace("::", "__")
+        screenshots_dir = REPORTS_DIR / "screenshots"
+        screenshots_dir.mkdir(parents=True, exist_ok=True)
         try:
-            page.screenshot(path=str(REPORTS_DIR / f"{safe_name}.png"), full_page=False)
+            page.screenshot(path=str(screenshots_dir / f"{safe_name}.png"), full_page=False)
         except PlaywrightError as exc:
             logging.getLogger(__name__).warning("Could not capture failure screenshot: %s", exc)
-        if tracing_enabled:
-            context.tracing.stop(path=str(REPORTS_DIR / f"{safe_name}_trace.zip"))
-    elif tracing_enabled:
-        context.tracing.stop()
+
+    if tracing_enabled:
+        if save_always or failed:
+            traces_dir = REPORTS_DIR / "traces"
+            traces_dir.mkdir(parents=True, exist_ok=True)
+            context.tracing.stop(path=str(traces_dir / f"{safe_name}_trace.zip"))
+        else:
+            context.tracing.stop()
 
 
 @pytest.hookimpl(hookwrapper=True)
