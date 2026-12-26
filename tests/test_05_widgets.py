@@ -42,6 +42,59 @@ class TestWidgets:
         expect(widgets_page.date_input).to_have_value("2026-12-25")
         expect(widgets_page.date_result).to_have_text("Chosen date: 2026-12-25")
 
+    @pytest.mark.parametrize(
+        "boundary_date",
+        [
+            "0001-01-01",  # minimum 4-digit year boundary
+            "1900-01-01",  # non-leap century start
+            "2000-01-01",  # Y2K boundary
+            "2024-02-29",  # valid leap day
+            "2026-12-31",  # year end
+            "2027-01-01",  # year start
+            "2099-12-31",  # far future standard boundary
+            "9999-12-31",  # maximum 4-digit year boundary
+        ],
+    )
+    def test_section_28_date_picker_accepts_boundary_dates(
+        self, widgets_page: WidgetsPage, boundary_date: str
+    ) -> None:
+        widgets_page.pick_date(boundary_date)
+        expect(widgets_page.date_input).to_have_value(boundary_date)
+        expect(widgets_page.date_result).to_have_text(f"Chosen date: {boundary_date}")
+        assert widgets_page.is_date_valid() is True
+
+    def test_section_28_date_picker_clear_resets_result(
+        self, widgets_page: WidgetsPage
+    ) -> None:
+        widgets_page.pick_date("2026-12-25")
+        expect(widgets_page.date_result).to_have_text("Chosen date: 2026-12-25")
+
+        widgets_page.clear_date()
+        expect(widgets_page.date_input).to_have_value("")
+        expect(widgets_page.date_result).to_have_text("Chosen date: none")
+
+    @pytest.mark.parametrize(
+        "invalid_date",
+        [
+            "not-a-date",  # non-date text
+            "2026-13-45",  # out-of-range month and day
+            "2026-00-10",  # zero month
+            "2026-02-29",  # Feb 29 on a non-leap year
+            "2026-02-30",  # impossible February date
+            "2026-04-31",  # impossible April date
+        ],
+    )
+    def test_section_28_date_picker_rejects_invalid_inputs(
+        self, widgets_page: WidgetsPage, invalid_date: str
+    ) -> None:
+        # Seed a valid date first so we confirm invalid input clears rather than keeping stale state.
+        widgets_page.pick_date("2026-12-25")
+        expect(widgets_page.date_result).to_have_text("Chosen date: 2026-12-25")
+
+        widgets_page.pick_date(invalid_date)
+        expect(widgets_page.date_input).to_have_value("")
+        expect(widgets_page.date_result).to_have_text("Chosen date: none")
+
     # --- Section 29: Resizable Element ---
     def test_section_29_resizable_element_grows_on_drag(
         self, widgets_page: WidgetsPage

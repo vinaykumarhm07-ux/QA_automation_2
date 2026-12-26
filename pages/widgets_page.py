@@ -44,6 +44,14 @@ class WidgetsPage(BasePage):
         """Select a date in ISO ``YYYY-MM-DD`` format."""
         self.scroll_center(self.date_input).fill(iso_date)
 
+    def clear_date(self) -> None:
+        """Clear the date picker back to an empty value."""
+        self.scroll_center(self.date_input).fill("")
+
+    def is_date_valid(self) -> bool:
+        """Return native HTML5 validity state of the date input."""
+        return bool(self.date_input.evaluate("el => el.checkValidity()"))
+
     # Section 29 actions
     def resize_box_by(self, dx: float, dy: float) -> tuple[dict[str, float], dict[str, float]]:
         """Drag the bottom-right resize handle by ``(dx, dy)`` pixels.

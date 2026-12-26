@@ -1,6 +1,7 @@
 # Playwright + Python POM Automation Showcase
 
-![Playwright QA Suite](https://github.com/vinaykumarhm07-ux/QA_automation_2/actions/workflows/ci.yml/badge.svg)
+![Smoke Tests](https://github.com/vinaykumarhm07-ux/QA_automation_2/actions/workflows/smoke.yml/badge.svg)
+![Regression Tests](https://github.com/vinaykumarhm07-ux/QA_automation_2/actions/workflows/regression.yml/badge.svg)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Playwright](https://img.shields.io/badge/Playwright-Python-2EAD33?logo=playwright&logoColor=white)
 ![Pytest](https://img.shields.io/badge/Pytest-POM-0A9EDC?logo=pytest&logoColor=white)
@@ -11,14 +12,22 @@ End-to-end UI test automation suite covering **all 30 sections** of the [Automat
 
 ## Key Engineering Highlights
 
-- **100% Playground Coverage (30 / 30 sections):** Forms, buttons, dropdowns, locators, iFrames, open Shadow DOM, dynamic waits, AJAX, tables, native dialogs, modals, drag & drop, hover menus, tooltips, file upload/download, scroll, multiple tabs, auth simulation, stale elements, dynamic lists, network delays, flaky controls, keyboard, slider, date picker, and resizable elements.
+- **100% Playground Coverage (30 / 30 sections, 63 test cases):** Forms, buttons, dropdowns, locators, iFrames, open Shadow DOM, dynamic waits, AJAX, tables, native dialogs, modals, drag & drop, hover menus, tooltips, file upload/download, scroll, multiple tabs, auth simulation, stale elements, dynamic lists, network delays, flaky controls, keyboard, slider, date picker (valid, boundary, clear & invalid inputs), and resizable elements.
 - **Sticky-Header & SPA-Safe Base Page:** Uses `wait_until="domcontentloaded"` (instead of `networkidle`) plus `scroll_center()` helpers so the site's sticky top navigation header never intercepts pointer events.
 - **Web-First Assertions Only:** Zero arbitrary `time.sleep()` or `wait_for_timeout()` calls—relies on Playwright's auto-retrying `expect(...)` assertions throughout.
 - **Shadow DOM & Stale Element Nuances:**
   - **Section 12 (Shadow DOM):** Playwright natively pierces open shadow roots without manual `shadowRoot` JavaScript.
   - **Section 22 (Stale Element):** Explicitly contrasts a raw `ElementHandle` (which becomes detached after DOM replacement, mirroring Selenium's `StaleElementReferenceException`) with Playwright's auto-re-querying `Locator`.
 - **Deterministic Handling of Flaky Controls (Section 25):** Includes both a deterministic single-run contract check and a bounded retry recovery demo (`@pytest.mark.flaky_demo`).
-- **Observability & CI:** Generates a self-contained HTML report (`reports/report.html`), captures failure screenshots and optional Playwright traces (`PW_TRACE=1`), lints with `ruff`, and runs on every push via GitHub Actions.
+- **Separate CI Pipelines & Bounded Parallelism:**
+  - **`smoke.yml`** — fast PR & push gate running `pytest -m smoke -n 2`
+  - **`regression.yml`** — full 30-section suite running `pytest -m regression -n 4` on `main`, nightly (`03:00 UTC`), and manual dispatch
+  - Uses native **Node.js 24** actions (`@v7`) and pinned `requirements.txt` versions for reproducibility.
+- **Clear Test Result Outputs:** Every run writes four consolidated artifacts under `reports/` (xdist-safe via controller hooks) and publishes the Markdown summary straight into GitHub Actions Step Summary:
+  - `reports/test-results.md` — concise human-readable summary & per-test table
+  - `reports/test-results.json` — machine-readable JSON results
+  - `reports/junit.xml` — standard JUnit XML
+  - `reports/report.html` — self-contained HTML report (+ screenshots/traces on failure)
 
 ---
 
@@ -26,7 +35,9 @@ End-to-end UI test automation suite covering **all 30 sections** of the [Automat
 
 ```text
 QA_automation_2/
-├── .github/workflows/ci.yml              # GitHub Actions CI (lint + parallel run + artifacts)
+├── .github/workflows/
+│   ├── smoke.yml                         # Fast smoke pipeline (-m smoke -n 2)
+│   └── regression.yml                    # Full regression pipeline (-m regression -n 4)
 ├── pages/
 │   ├── base_page.py                      # Navigation, section helper, scroll_center()
 │   ├── forms_page.py                     # Sections 01–04
@@ -39,12 +50,12 @@ QA_automation_2/
 │   ├── test_02_locators_and_dom.py       # Sections 05, 11, 12, 18, 22, 30
 │   ├── test_03_dynamic_and_data.py       # Sections 06–08, 23–25
 │   ├── test_04_interactions_and_flows.py # Sections 09–10, 13–17, 19–21
-│   └── test_05_widgets.py                # Sections 26–29
+│   └── test_05_widgets.py                # Sections 26–29 (incl. date boundaries & invalid inputs)
 ├── test_data/
 │   └── sample_upload.txt                 # Fixture file for Section 16 upload test
-├── conftest.py                           # Fixtures, viewport/download config, failure hooks
-├── pytest.ini                            # Markers & self-contained HTML report settings
-└── requirements.txt
+├── conftest.py                           # Fixtures, failure hooks, Markdown/JSON result writers
+├── pytest.ini                            # Markers, HTML & JUnit XML report settings
+└── requirements.txt                      # Pinned dependencies for reproducibility
 ```
 
 ---
@@ -80,7 +91,7 @@ QA_automation_2/
 | 25 | Random Fail / Flaky Elements (contract check + bounded retry) | `DynamicDataPage` | `test_03_dynamic_and_data.py` |
 | 26 | Keyboard Actions (keys & ArrowUp/ArrowDown counter) | `WidgetsPage` | `test_05_widgets.py` |
 | 27 | Slider (range input updates live value) | `WidgetsPage` | `test_05_widgets.py` |
-| 28 | Date Picker (ISO date selection & echo) | `WidgetsPage` | `test_05_widgets.py` |
+| 28 | Date Picker (valid, 8 boundary dates, clear, 6 invalid inputs) | `WidgetsPage` | `test_05_widgets.py` |
 | 29 | Resizable Element (mouse drag corner handle) | `WidgetsPage` | `test_05_widgets.py` |
 | 30 | Complex DOM Structure (XPath axes & CSS combinators) | `LocatorsDomPage` | `test_02_locators_and_dom.py` |
 
@@ -100,26 +111,29 @@ playwright install chromium
 ### Run Tests
 
 ```bash
-# Run full suite (all 30 sections)
-pytest
+# Smoke suite (bounded 2 workers)
+pytest -m smoke -n 2
 
-# Run in parallel with pytest-xdist
-pytest -n auto
-
-# Run smoke subset
-pytest -m smoke
+# Full regression suite across all 30 sections (bounded 4 workers)
+pytest -m regression -n 4
 
 # Run with Playwright traces enabled on failure
-PW_TRACE=1 pytest -n auto
+PW_TRACE=1 pytest -m regression -n 4
 
 # Run headed or on another browser
-pytest --headed --browser firefox
+pytest -m smoke --headed --browser firefox
 
 # Lint
 ruff check .
 ```
 
-After a run, open `reports/report.html` in a browser to inspect the self-contained HTML test report.
+### Clear Result Output Files
+
+Every run generates consolidated outputs in `reports/`:
+- `reports/test-results.md` — Markdown summary with pass rate, duration, and per-test table
+- `reports/test-results.json` — structured JSON summary
+- `reports/junit.xml` — JUnit XML report
+- `reports/report.html` — self-contained HTML report
 
 ---
 
